@@ -6,7 +6,7 @@ import (
 )
 
 type WebAuthnUser struct {
-	User *User
+	User        *User
 	Credentials []webauthn.Credential
 }
 

@@ -8,8 +8,8 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 
-	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/go-playground/validator/v10"
+	"github.com/pufferpanel/pufferpanel/v3/logging"
 )
 
 var ErrUnknownError = CreateError("unknown error", "ErrUnknownError")

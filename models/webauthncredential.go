@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/go-webauthn/webauthn/webauthn"
-	webauthnProto "github.com/go-webauthn/webauthn/protocol"
-	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/go-playground/validator/v10"
+	webauthnProto "github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"gorm.io/gorm"
 )
 

@@ -1,8 +1,8 @@
 package models
 
 import (
-	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/go-playground/validator/v10"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"gorm.io/gorm"
 	"time"
 )

@@ -2,9 +2,9 @@ package models
 
 import (
 	"fmt"
+	"github.com/go-playground/validator/v10"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"golang.org/x/crypto/blake2b"
-	"github.com/go-playground/validator/v10"
 	"gorm.io/gorm"
 )
 
@@ -27,7 +27,7 @@ func (rc *RecoveryCode) SetCode(code string) error {
 	if err != nil {
 		return err
 	}
-	
+
 	rc.CodeHash = fmt.Sprintf("%x", hash.Sum(nil))
 	return nil
 }

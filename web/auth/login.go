@@ -195,7 +195,7 @@ type LoginRequestData struct {
 
 type LoginResponse struct {
 	Scopes            []*scopes.Scope `json:"scopes,omitempty"`
-	NeedsSecondFactor bool `json:"needsSecondFactor"`
+	NeedsSecondFactor bool            `json:"needsSecondFactor"`
 }
 
 type OtpRequestData struct {

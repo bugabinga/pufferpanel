@@ -1,9 +1,9 @@
 package models
 
 import (
+	"github.com/go-playground/validator/v10"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"golang.org/x/crypto/bcrypt"
-	"github.com/go-playground/validator/v10"
 	"gorm.io/gorm"
 	"time"
 )
