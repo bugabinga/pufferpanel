@@ -1,11 +1,12 @@
 <script setup>
-import {ref, inject, onMounted, computed} from 'vue'
+import {ref, inject, onMounted, onUnmounted, computed} from 'vue'
 import { useI18n } from 'vue-i18n'
 const events = inject('events')
 import Loader from '@/components/ui/Loader.vue'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
+import { createBusyPoller } from './backup-helpers.js'
 
 const { t, locale } = useI18n()
 const toast = inject('toast')
@@ -16,20 +17,43 @@ const props = defineProps({
 
 const backups = ref(null)
 const backupName = ref("")
-const backupRunning = ref(false)
+const busy = ref(false)
 const loading = ref(false)
 const sortedBackups = computed(() => backups.value.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
 
+let busyPoller = null
+
 onMounted(async () => {
   await loadBackups()
+  // a backup or restore may already be running when the tab opens
+  watchBusyUntilIdle()
+})
+
+onUnmounted(() => {
+  if (busyPoller) busyPoller.stop()
 })
 
 async function loadBackups() {
-  backups.value = await props.server.getBackups()
+  try {
+    backups.value = await props.server.getBackups()
+  } catch {
+    // keep the last known list, the API error handler already reported it
+  }
 }
 
-function isBackingUp() {
-  return backupRunning.value
+// watches the daemon's backup and restore state until it is idle again; the
+// panel returns from create and restore before the daemon finished the work,
+// so the request window alone would re-enable the buttons far too early
+function watchBusyUntilIdle() {
+  if (busyPoller) busyPoller.stop()
+  busyPoller = createBusyPoller(props.server, {
+    onBusy: (state) => { busy.value = state }
+  })
+  busyPoller.start()
+}
+
+function isBusy() {
+  return busy.value
 }
 
 function isLoading() {
@@ -37,14 +61,15 @@ function isLoading() {
 }
 
 async function save() {
+  busy.value = true
   try {
-    backupRunning.value = true
     await props.server.createBackup(backupName.value)
     toast.success(t('backup.BackupStarted'))
     await loadBackups()
-  }
-  finally {
-    backupRunning.value = false
+    watchBusyUntilIdle()
+  } catch {
+    // the API client already surfaced the failure through its error handler
+    busy.value = false
   }
 }
 
@@ -81,11 +106,15 @@ function promptRestore(file){
 }
 
 async function restore(file) {
+  busy.value = true
   try {
     loading.value = true
     await props.server.restoreBackup(file.id);
     toast.success(t('backup.RestoreStarted'))
-    await loadBackups()
+    watchBusyUntilIdle()
+  } catch {
+    // the API client already surfaced the failure through its error handler
+    busy.value = false
   }
   finally {
     loading.value = false
@@ -120,6 +149,9 @@ async function deleteBackup(file) {
     toast.success(t('backup.Deleted'))
     await loadBackups()
   }
+  catch {
+    // the API client already surfaced the failure through its error handler
+  }
   finally {
     loading.value = false
   }
@@ -130,6 +162,12 @@ const intl = new Intl.DateTimeFormat(
   { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }
 )
 
+function guardDownload(e) {
+  // an anchor cannot be disabled natively, so block navigation while the
+  // daemon is writing an archive, because that download would be truncated
+  if (busy.value) e.preventDefault()
+}
+
 </script>
 
 <template>
@@ -137,8 +175,8 @@ const intl = new Intl.DateTimeFormat(
     <h2 v-text="t('backup.Backup')" />
     <div v-if="server.hasScope('server.backup.create')">
       <text-field v-model="backupName" :label="t('backup.Name')" />
-      <btn color="primary" :disabled="isBackingUp() || isLoading()" @click="save()">
-        <icon v-if="!isBackingUp()" name="plus" />
+      <btn color="primary" :disabled="isBusy() || isLoading()" @click="save()">
+        <icon v-if="!isBusy()" name="plus" />
         <icon v-else name="loading" spin /> {{ t('backup.Create') }}
       </btn>
     </div>
@@ -162,13 +200,21 @@ const intl = new Intl.DateTimeFormat(
           tabindex="-1"
           variant="icon"
           :tooltip="t('backup.Restore')"
-          :disabled="isBackingUp()"
+          :disabled="isBusy() || isLoading()"
           @click.stop="promptRestore(backup)"
         >
           <icon name="restore" />
         </btn>
-        <a tabindex="-1" class="dl-link" :href="props.server.getBackupUrl(backup.id)" target="_blank" rel="noopener">
-          <btn tabindex="-1" variant="icon" :tooltip="t('backup.Download')">
+        <a
+          tabindex="-1"
+          class="dl-link"
+          :href="isBusy() ? undefined : props.server.getBackupUrl(backup.id)"
+          :aria-disabled="isBusy() || undefined"
+          target="_blank"
+          rel="noopener"
+          @click="guardDownload"
+        >
+          <btn tabindex="-1" variant="icon" :tooltip="t('backup.Download')" :disabled="isBusy()">
             <icon name="download" />
           </btn>
         </a>
@@ -177,7 +223,7 @@ const intl = new Intl.DateTimeFormat(
           tabindex="-1"
           variant="icon"
           :tooltip="t('backup.Delete')"
-          :disabled="isBackingUp()"
+          :disabled="isBusy() || isLoading()"
           @click.stop="promptDelete(backup)"
         >
           <icon name="remove" />

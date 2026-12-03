@@ -20,6 +20,8 @@ type ServerLogs struct {
 type ServerRunning struct {
 	Running    bool `json:"running"`
 	Installing bool `json:"installing"`
+	BackingUp  bool `json:"backingUp,omitempty"`
+	Restoring  bool `json:"restoring,omitempty"`
 } //@name ServerRunning
 
 type ServerData struct {

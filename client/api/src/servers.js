@@ -54,6 +54,16 @@ export class ServerApi {
     return res.status === 202
   }
 
+  async getBusyState(id) {
+    const res = await this._api.get(`/api/servers/${id}/status`)
+    // the daemon reports backup and restore progress additively on the
+    // status route; responses without the flags count as idle
+    return {
+      backingUp: res.data.backingUp === true,
+      restoring: res.data.restoring === true
+    }
+  }
+
   async action(id, action, wait = false) {
     await this._api.post(`/api/servers/${id}/${action}?wait=${wait}`)
     return true
@@ -423,6 +433,10 @@ class Server {
 
   async canQuery() {
     return await this._api.server.canQuery(this.id)
+  }
+
+  async getBusyState() {
+    return await this._api.server.getBusyState(this.id)
   }
 
   async start() {

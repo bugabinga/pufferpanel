@@ -802,6 +802,12 @@ func (p *Server) GetBackup(fileName string) (*FileData, error) {
 }
 
 func (p *Server) GetBackupFile(fileName string) (*FileData, error) {
+	if p.IsBackingUp() {
+		//the archive is still being written, so streaming it now would hand
+		//out a silently truncated backup (upstream issue #1414)
+		return nil, pufferpanel.ErrBackupInProgress
+	}
+
 	file, err := p.backupServer.Open(fileName)
 	if err != nil {
 		return nil, err

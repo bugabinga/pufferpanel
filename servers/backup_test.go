@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -55,6 +57,50 @@ func newBackupTestServer(t *testing.T) (*Server, files.FileServer, files.FileSer
 	}
 	t.Cleanup(func() { _ = live.Close(); _ = backups.Close() })
 	return server, live, backups
+}
+
+func TestGetBackupFileRefusesUnfinishedBackup(t *testing.T) {
+	server, live, _ := newBackupTestServer(t)
+	if err := live.WriteFile("world.dat", []byte("content"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	backupName, err := server.StartBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForBackupJob(t, server)
+
+	//a finished backup downloads in full and is a complete gzip stream
+	data, err := server.GetBackupFile(backupName)
+	if err != nil {
+		t.Fatalf("GetBackupFile after backup = %v", err)
+	}
+	contents, readErr := io.ReadAll(data.Contents)
+	closeErr := data.Contents.Close()
+	if readErr != nil || closeErr != nil {
+		t.Fatalf("read backup = %v, %v", readErr, closeErr)
+	}
+	if int64(len(contents)) != data.ContentLength {
+		t.Fatalf("backup length = %d, want %d", data.ContentLength, len(contents))
+	}
+	gzipReader, gzipErr := gzip.NewReader(bytes.NewReader(contents))
+	if gzipErr != nil {
+		t.Fatalf("backup is not a gzip stream: %v", gzipErr)
+	}
+	if _, err = io.ReadAll(gzipReader); err != nil {
+		t.Fatalf("backup stream is truncated: %v", err)
+	}
+	_ = gzipReader.Close()
+
+	//while the daemon writes the archive, a download is refused instead of
+	//streaming whatever bytes exist; the flag is set directly because the
+	//compression goroutine's timing is not observable from the test
+	server.backingUp = true
+	_, err = server.GetBackupFile(backupName)
+	if !errors.Is(err, pufferpanel.ErrBackupInProgress) {
+		t.Fatalf("GetBackupFile while backing up = %v, want ErrBackupInProgress", err)
+	}
+	server.backingUp = false
 }
 
 func waitForBackupJob(t *testing.T, server *Server) {

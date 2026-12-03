@@ -858,7 +858,11 @@ func getStatus(c *gin.Context) {
 
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 	} else {
-		c.JSON(http.StatusOK, &pufferpanel.ServerRunning{Running: running})
+		c.JSON(http.StatusOK, &pufferpanel.ServerRunning{
+			Running:   running,
+			BackingUp: server.IsBackingUp(),
+			Restoring: server.IsRestoring(),
+		})
 	}
 }
 
@@ -970,6 +974,12 @@ func downloadBackup(c *gin.Context) {
 			utils.Close(data.Contents)
 		}
 	}()
+	if errors.Is(err, pufferpanel.ErrBackupInProgress) {
+		//the daemon is still writing the archive, so a download now would
+		//be truncated rather than failed
+		response.HandleError(c, err, http.StatusConflict)
+		return
+	}
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 	} else {
 		fileName := filepath.Base(data.Name)

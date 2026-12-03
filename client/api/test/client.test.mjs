@@ -198,6 +198,23 @@ describe('ServerApi file handling', () => {
     assert.equal(await server.canQuery('sid'), false)
   })
 
+  it('reads the backup busy state from the status response', async () => {
+    const states = []
+    const { axios } = makeAxios({ get: async () => ({ data: states.shift() }) })
+    const client = makeClient(axios)
+    const server = client.server
+
+    states.push({ running: false, installing: false, backingUp: true, restoring: false })
+    assert.deepEqual(await server.getBusyState('sid'), { backingUp: true, restoring: false })
+
+    states.push({ running: true })
+    // older daemons report the busy flags additively, so missing means idle
+    assert.deepEqual(await server.getBusyState('sid'), { backingUp: false, restoring: false })
+
+    states.push({ backingUp: 'yes', restoring: 1 })
+    assert.deepEqual(await server.getBusyState('sid'), { backingUp: false, restoring: false })
+  })
+
   it('sends normalized archive paths without mutating caller arrays', async () => {
     const calls = []
     const api = { post: async (...args) => { calls.push(args) } }
