@@ -30,15 +30,15 @@ export class ServerApi {
     }
   }
 
-  async getStatus(id) {
-    const res = await this._api.get(`/api/servers/${id}/status`)
+  async getStatus(id, options = {}) {
+    const res = await this._api.get(`/api/servers/${id}/status`, undefined, undefined, options)
     if (res.data.installing) return 'installing'
     if (res.data.running) return 'online'
     return 'offline'
   }
 
-  async getStats(id) {
-    const res = await this._api.get(`/api/servers/${id}/stats`)
+  async getStats(id, options = {}) {
+    const res = await this._api.get(`/api/servers/${id}/stats`, undefined, undefined, options)
     return res.data
   }
 
@@ -99,8 +99,8 @@ export class ServerApi {
     return true
   }
 
-  async getConsole(id, time = 0) {
-    const res = await this._api.get(`/api/servers/${id}/console?time=${time}`)
+  async getConsole(id, time = 0, options = {}) {
+    const res = await this._api.get(`/api/servers/${id}/console?time=${time}`, undefined, undefined, options)
     return res.data
   }
 
@@ -171,13 +171,13 @@ export class ServerApi {
     return `/api/servers/${id}/file/${path}`
   }
 
-  async getFile(id, path = '', raw = false) {
+  async getFile(id, path = '', raw = false, options = {}) {
     if (path.indexOf('/') === 0) path = path.substring(1)
     const res = await this._api.get(
       this.getFileUrl(id, path),
       undefined,
       undefined,
-      raw ? { responseType: 'arraybuffer' } : undefined
+      { ...(raw ? { responseType: 'arraybuffer' } : {}), ...options }
     )
 
     if (raw) {
@@ -401,17 +401,27 @@ class Server {
     this._tasks.forEach(task => clearInterval(task))
   }
 
+  // startTask schedules a background refresh on an interval. The function
+  // runs on ticks only: every current caller fetches its own initial data on
+  // mount, so an immediate call would duplicate that request (the files view
+  // fetched its listing twice per mount). An async task that rejects is
+  // logged here instead of becoming an unhandled promise rejection, and the
+  // next tick still runs, so a failing poll degrades instead of crashing.
   startTask(f, interval) {
-    f()
-    const task = setInterval(f, interval)
+    const task = setInterval(async () => {
+      try {
+        await f()
+      } catch (e) {
+        console.warn('background task failed', e)
+      }
+    }, interval)
     this._tasks.push(task)
     return task
   }
 
   stopTask(ref) {
-    for (const task of this._tasks) {
-      if (task === ref) clearInterval(ref)
-    }
+    this._tasks = this._tasks.filter(task => task !== ref)
+    clearInterval(ref)
   }
 
   needsPolling() {
@@ -419,12 +429,12 @@ class Server {
     return state === WebSocket.CLOSING || state === WebSocket.CLOSED
   }
 
-  async getStatus() {
-    return await this._api.server.getStatus(this.id)
+  async getStatus(options) {
+    return await this._api.server.getStatus(this.id, options)
   }
 
-  async getStats() {
-    return await this._api.server.getStats(this.id)
+  async getStats(options) {
+    return await this._api.server.getStats(this.id, options)
   }
 
   async getQuery() {
@@ -467,8 +477,8 @@ class Server {
     return await this._api.server.sendCommand(this.id, command)
   }
 
-  async getConsole(since = 0) {
-    return await this._api.server.getConsole(this.id, since)
+  async getConsole(since = 0, options) {
+    return await this._api.server.getConsole(this.id, since, options)
   }
 
   async updateName(name) {
@@ -525,8 +535,8 @@ class Server {
     return this._api.server.getFileUrl(this.id, path)
   }
 
-  async getFile(path = '', raw = false) {
-    return await this._api.server.getFile(this.id, path, raw)
+  async getFile(path = '', raw = false, options) {
+    return await this._api.server.getFile(this.id, path, raw, options)
   }
 
   async fileExists(path) {

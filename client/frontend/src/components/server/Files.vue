@@ -48,7 +48,8 @@ onMounted(() => {
   })
 
   task = props.server.startTask(() => {
-    if (selection.value.length === 0) refresh()
+    // the periodic re-list is a background refresh, so it stays quiet
+    if (selection.value.length === 0) refresh(false, true)
   }, 5 * 60 * 1000)
 })
 
@@ -62,9 +63,9 @@ watch(currentPath, async (newPath) => {
   files.value = res.sort(sortFiles)
 }, {deep: true})
 
-async function refresh(manual = false) {
+async function refresh(manual = false, quiet = false) {
   if (manual) files.value = null // cause visual feedback on manual refresh
-  const res = await props.server.getFile(getCurrentPath())
+  const res = await props.server.getFile(getCurrentPath(), false, quiet ? { quiet: true } : undefined)
   files.value = res.sort(sortFiles)
 }
 

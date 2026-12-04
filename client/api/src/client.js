@@ -37,8 +37,7 @@ export class ApiClient {
     this.settings = new SettingsApi(this)
   }
 
-  _handleError(e) {
-    console.error(e)
+  _formatError(e) {
     const status = ((e || {}).response || {}).status
     const statusText = ((e || {}).response || {}).statusText
     const response = ((e || {}).response || {}).data
@@ -48,7 +47,12 @@ export class ApiClient {
     const error = (((e || {}).response || {}).data || {}).error
     if ((error || {}).code) code = error.code
     if ((error || {}).msg) msg = error.msg
-    const result = { status, statusText, response, request, code, msg }
+    return { status, statusText, response, request, code, msg }
+  }
+
+  _handleError(e) {
+    console.error(e)
+    const result = this._formatError(e)
     if (this._errorHandler) this._errorHandler(
       result
     )
@@ -61,6 +65,10 @@ export class ApiClient {
       if (res) return res
     }
     const status = ((e || {}).response || {}).status
+    // quiet requests reject with the formatted error without the global
+    // handler, so a retrying background poll cannot raise a toast per
+    // interval; the caller decides how a quiet failure is surfaced
+    if (options.quiet) throw this._formatError(e)
     if (!Array.isArray(options.unhandledErrors) || options.unhandledErrors.indexOf(status) === -1) this._handleError(e)
   }
 

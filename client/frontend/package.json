@@ -27,7 +27,7 @@
     "nanoevents": "^10.0.0",
     "pufferpanel": "0.0.0",
     "pufferpanel-conditions": "^2.0.4",
-    "vue": "^3.5.43",
+    "vue": "^3.5.47",
     "vue-i18n": "^11.4.25",
     "vue-router": "^5.4.0"
   },

@@ -243,7 +243,7 @@ const chartOptions = (mode) => {
 
 let task = null
 let stopListener = null
-onMounted(() => {
+onMounted(async () => {
   cpuChart = new Chart(cpuChartEl.value, {
     type: 'line',
     options: chartOptions('cpu'),
@@ -320,9 +320,15 @@ onMounted(() => {
 
   task = props.server.startTask(async () => {
     if (props.server.needsPolling() && props.server.hasScope('server.stats')) {
-      addData(await props.server.getStats())
+      // background refreshes stay quiet: while the socket is down, a failing
+      // poll retries on the next tick and must not toast every interval
+      addData(await props.server.getStats({ quiet: true }))
     }
   }, 5000)
+
+  if (props.server.needsPolling() && props.server.hasScope('server.stats')) {
+    addData(await props.server.getStats())
+  }
 })
 
 onUnmounted(() => {

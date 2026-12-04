@@ -25,7 +25,9 @@ onMounted(async () => {
 
   task = props.server.startTask(async () => {
     if (props.server.needsPolling() && props.server.hasScope('server.status')) {
-      status.value = await props.server.getStatus()
+      // background refreshes stay quiet: while the socket is down, a failing
+      // poll retries on the next tick and must not toast every interval
+      status.value = await props.server.getStatus({ quiet: true })
     }
   }, 5000)
 
