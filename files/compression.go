@@ -133,7 +133,8 @@ func Extract(sourceFS FileServer, sourceFile string, targetFS FileServer, target
 		closeInErr := in.Close()
 		extracted += n
 		if copyErr != nil {
-			return copyErr
+			//a read failure or cancelled context leaves truncated data, so drop the partial file
+			return errors.Join(copyErr, removePartial(targetFS, target))
 		}
 		if closeOutErr != nil {
 			return closeOutErr
@@ -142,7 +143,8 @@ func Extract(sourceFS FileServer, sourceFile string, targetFS FileServer, target
 			return closeInErr
 		}
 		if n > maxExtractedFileSize || n > remaining {
-			return ErrArchiveLimit
+			//the limit reader copies one byte past the cap to detect overflow, so this file is incomplete as well
+			return errors.Join(ErrArchiveLimit, removePartial(targetFS, target))
 		}
 		//creation modes are masked by the process umask, so enforce the archived mode
 		if err := targetFS.Chmod(target, info.Mode()|0600); err != nil {
@@ -150,6 +152,16 @@ func Extract(sourceFS FileServer, sourceFile string, targetFS FileServer, target
 		}
 		return ctx.Err()
 	})
+}
+
+// removePartial deletes a destination file that was not written completely, so a
+// failed entry leaves no truncated artifact behind. A file that is already gone
+// counts as removed.
+func removePartial(targetFS FileServer, target string) error {
+	if err := targetFS.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 type contextReader struct {

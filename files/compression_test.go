@@ -218,6 +218,32 @@ func TestExtractPropagatesReaderAndCloseErrors(t *testing.T) {
 	}
 }
 
+func TestExtractRemovesPartialFileOnReadFailure(t *testing.T) {
+	root := t.TempDir()
+	server, err := NewFileServer(root, -1, -1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	if err := server.WriteFile("input.data", []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	walker := fakeExtractor{entries: []archives.FileInfo{
+		fakeArchiveFile("good.txt", -1, failingFile{Reader: strings.NewReader("good")}),
+		fakeArchiveFile("bad.txt", -1, truncatedFile{Reader: strings.NewReader("partial")}),
+	}}
+	err = Extract(server, "input.data", server, "out", "*", false, walker)
+	if err == nil || !strings.Contains(err.Error(), "truncated entry") {
+		t.Fatalf("Extract = %v, want truncated entry error", err)
+	}
+	if contents, err := server.ReadFile("out/good.txt"); err != nil || string(contents) != "good" {
+		t.Fatalf("good = %q, %v; entries extracted before the failure must survive", contents, err)
+	}
+	if _, err := server.Lstat("out/bad.txt"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial bad.txt = %v, want no file", err)
+	}
+}
+
 func TestContextReaderStopsCancelledCopy(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -559,6 +585,25 @@ func fakeArchiveFile(name string, size int64, file fs.File) archives.FileInfo {
 		NameInArchive: name,
 		Open:          func() (fs.File, error) { return file, nil },
 	}
+}
+
+// truncatedFile yields its data, then reports a read failure instead of EOF,
+// mimicking an archive entry whose stored data ends early.
+type truncatedFile struct {
+	*strings.Reader
+}
+
+func (file truncatedFile) Stat() (fs.FileInfo, error) {
+	return fakeFileInfo{name: "file", mode: 0644}, nil
+}
+func (file truncatedFile) Close() error { return nil }
+func (file truncatedFile) Read(p []byte) (int, error) {
+	n, err := file.Reader.Read(p)
+	if err == io.EOF && n == 0 {
+		//a (0, nil) return would make io.Copy spin forever
+		return 0, errors.New("truncated entry")
+	}
+	return n, err
 }
 
 type failingFile struct {

@@ -34,7 +34,7 @@ Restore first extracts and validates an archive in an OS-temporary staging direc
 Missing, corrupt, malformed, traversal, or over-limit archives therefore leave live files unchanged and retain the backup.
 File-server writes and archive extraction enforce requested or archived permission bits with an explicit chmod, so server files, extracted archives, and restores keep their modes regardless of the daemon process umask.
 A write or out-of-space failure during final replacement can leave a partial live replacement; the backup remains intact.
-The archive data writer can leave a partial destination file when a read error occurs.
+An archive entry that fails mid-copy, or whose copied bytes breach the size cap, has its partial destination file removed, so a failed extraction leaves no truncated artifacts; entries extracted before the failure remain, and the reported error is the original failure (regression in [`files/compression_test.go`](../files/compression_test.go)).
 Current tracks are selected manually and do not update the host automatically.
 The hotkey directive resolves its group through `binding.instance.$.proxy`, because Vue hands directive bindings an exposed proxy for script-setup components under the Vite dev server, and that proxy has no `_` or global properties; without the unwrap the frontend fails to mount during dev-server load (upstream PR pufferpanel/pufferpanel#1507, by Lycano; verified against the Vue 3.5 series, a no-op for options components).
 Node addresses parse through `net.SplitHostPort`, so IPv6 literals work in `panel.settings.masterUrl` and the `daemon.sftp.host` bind with or without brackets, matching upstream issue #1478; an unbracketed `fc00::1:8080` stays one address rather than splitting at a colon.
