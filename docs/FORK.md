@@ -7,10 +7,10 @@ This document records fork-specific technical behavior rather than an upstream c
 
 ## Build and regeneration
 
-The Go module requires Go 1.27.4 in [`go.mod`](../go.mod).
+The Go module requires Go 1.27.5 in [`go.mod`](../go.mod).
 Swagger generation uses the pinned module tool through `go tool swag` in [`Dockerfile`](../Dockerfile).
 Frontend workspaces use Yarn Classic 1.22.22 as declared in [`client/package.json`](../client/package.json).
-The frontend build stage in [`Dockerfile`](../Dockerfile) pins Node 26.14.0-alpine (tag verified on Docker Hub); the template-tester image keeps Node 26.10.0 from its verified compatibility build.
+The frontend build stage in [`Dockerfile`](../Dockerfile) pins Node 26.15.0-alpine (tag verified on Docker Hub); the template-tester image keeps Node 26.10.0 from its verified compatibility build.
 `yarn clean` in [`client/`](../client/package.json) removes workspace `dist` output and the Vite dependency cache with `rm -rf`; Vite has no `clean` subcommand, and running `vite clean` starts a dev server instead, so that upstream script text is deliberately not used.
 [`web/loader.go`](../web/loader.go) and [`web/loader_test.go`](../web/loader_test.go) import the embedded frontend as the `github.com/pufferpanel/pufferpanel/v3/client/frontend/dist` package, which exists only once a build copies [`client/frontend/public/webfiles.go`](../client/frontend/public/webfiles.go) into `client/frontend/dist/`, so run `yarn install` then `yarn build` from `client/` before `go build ./...` or `go test ./web/... ./cmd/...`; without that step those packages fail at setup with `no required module provides package github.com/pufferpanel/pufferpanel/v3/client/frontend/dist`.
 The workspaces build in declared order in [`client/package.json`](../client/package.json) (`api` before `frontend`) because the frontend resolves its `pufferpanel` import from the built library in `client/api/dist/`, so building the `frontend` workspace alone fails with a rolldown resolve error while that directory is missing.
@@ -53,7 +53,7 @@ The unshare workspace that `servers/tty.go` creates under `/tmp` holds an exclus
 The panel's per-server socket route strips route params and the raw query string before proxying to a node, and detects websocket upgrades through `websocket.IsWebSocketUpgrade` instead of gin's header check, so clients cannot forward arbitrary query parameters to the daemon websocket endpoint (upstream bf2c420a).
 `github.com/pkg/sftp` is held at v1.13.13, whose request server publishes a handle only after the open request is fully set up, closing the window where a pipelined SFTP request could run against request state still being built; the panel's SFTP users are served through `sftp.NewRequestServer` with [`sftp/requestprefix.go`](../sftp/requestprefix.go), so the fix applies without any local code change.
 The template-tester image retains Ubuntu 22.04 because the official Mono packages failed dependency resolution on Ubuntu 26.04.
-Its tester binary builds with Go 1.27.4 (`GOVERSION` build argument); Node 26.10.0, Java, Mono, and the 32-bit runtime libraries were verified in that compatibility image.
+Its tester binary builds with Go 1.27.5 (`GOVERSION` build argument); Node 26.10.0, Java, Mono, and the 32-bit runtime libraries were verified in that compatibility image.
 
 ## Archive behavior
 

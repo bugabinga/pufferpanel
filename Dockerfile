@@ -1,7 +1,7 @@
 ###
 # Builder container
 ###
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.14.0-alpine AS node
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-alpine AS node
 
 WORKDIR /build
 COPY client .
@@ -17,7 +17,7 @@ RUN npm install --global --allow-scripts=yarn yarn@1.22.22 && \
 
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0 AS xx
 
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine AS builder
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
@@ -51,7 +51,7 @@ RUN xx-go build -buildvcs=false -tags "$tags" -ldflags "-X 'github.com/pufferpan
 RUN xx-verify /pufferpanel/pufferpanel
 
 # Lifecycle tests download glibc-based game runtimes.
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.4 AS tests
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5 AS tests
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM

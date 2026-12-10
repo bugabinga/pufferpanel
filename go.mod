@@ -1,6 +1,6 @@
 module github.com/pufferpanel/pufferpanel/v3
 
-go 1.27.4
+go 1.27.5
 
 require (
 	cel.dev/cel-go v0.33.4
@@ -29,8 +29,8 @@ require (
 	github.com/mailjet/mailjet-apiv3-go/v4 v4.1.0
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/mholt/archives v0.1.5
-	github.com/moby/moby/api v1.57.0
-	github.com/moby/moby/client v0.6.3
+	github.com/moby/moby/api v1.57.1
+	github.com/moby/moby/client v0.6.4
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/pkg/sftp v1.13.13
