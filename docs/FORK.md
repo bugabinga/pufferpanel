@@ -63,6 +63,8 @@ Archive extraction has fixed limits rather than operator-sizing settings: 1 GiB 
 The deadline bounds archive-operation context checks but does not guarantee absolute CPU scheduling or interruption of every header parser.
 Archive entries with unsafe paths, non-regular types, or link targets are rejected or skipped before writing.
 The TAR hardlink regression is covered by `TestExtractSkipsLinks` in [`files/compression_test.go`](../files/compression_test.go).
-The tested archive fixtures cover RAR5 and 7z, while ZIPX is recognized from ZIP content rather than its extension.
+The tested archive fixtures cover RAR5, stored 7z, and LZMA2-compressed 7z, while ZIPX is recognized from ZIP content rather than its extension.
+`github.com/bodgit/sevenzip` is held at v1.6.5, which fixes fuzzing panics, crafted AES cycle counts, and 32-bit overflow panics and rejects out-of-range LZMA2 coder properties; `lzma2-invalid-dict.7z` in [`files/testdata/`](../files/testdata/) pins that rejection before allocation, and `valid-lzma2.7z` covers LZMA2 decompression because `valid.7z` only stores entries with the copy codec.
+The RAR dictionary cap has no 7z counterpart because `bodgit/sevenzip` exposes no limit hook: LZMA2 dictionaries grow lazily with decompressed output and stay inside the extraction caps, while a PPMd coder allocates its declared model memory when the decompressor is created, before any data is read, bounded just under 4 GiB per folder by the PPMd reader's own check.
 Raw LZMA compression streams are not supported as archives.
 No previously advertised archive extension is silently removed by this migration.

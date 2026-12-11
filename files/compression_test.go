@@ -267,6 +267,14 @@ func TestExtractArchiveFixtures(t *testing.T) {
 			contents: map[string]string{"bar": "bar\n", "foo": "foo\n"},
 		},
 		{
+			// valid.7z stores its entries with the copy codec, so this fixture
+			// is the one that exercises LZMA2 decompression.
+			name:     "7z-lzma2",
+			fixtures: []string{"valid-lzma2.7z"},
+			archive:  "valid-lzma2.7z",
+			contents: map[string]string{"bar": "bar\n", "foo": "foo\n"},
+		},
+		{
 			name:     "rar5",
 			fixtures: []string{"valid-rar5.rar"},
 			archive:  "valid-rar5.rar",
@@ -389,6 +397,51 @@ func TestExtractRejectsRarDictionaryBeforeAllocation(t *testing.T) {
 	}
 }
 
+func TestExtractRejectsLzma2DictionaryBeforeAllocation(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "lzma2-invalid-dict.7z"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		extractor archives.Extractor
+	}{
+		{name: "automatic"},
+		{name: "value", extractor: archives.SevenZip{}},
+		{name: "pointer", extractor: &archives.SevenZip{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			server, err := NewFileServer(root, -1, -1, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = server.Close() })
+			if err := server.WriteFile("lzma2-invalid-dict.7z", data, 0644); err != nil {
+				t.Fatal(err)
+			}
+			runtime.GC()
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			err = Extract(server, "lzma2-invalid-dict.7z", server, "out", "*", false, tc.extractor)
+			if err == nil || !strings.Contains(err.Error(), "lzma2: invalid properties") {
+				t.Fatalf("Extract = %v, want LZMA2 property limit error", err)
+			}
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("property limit took %v", elapsed)
+			}
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			if after.HeapAlloc > before.HeapAlloc+16<<20 {
+				t.Fatalf("property limit retained %d bytes", after.HeapAlloc-before.HeapAlloc)
+			}
+			if _, err := server.Lstat("out/bar"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output = %v", err)
+			}
+		})
+	}
+}
 func TestNewRarExtractorOptions(t *testing.T) {
 	extractor, err := newRarExtractor(archives.Rar{Password: "secret"})
 	if err != nil {
