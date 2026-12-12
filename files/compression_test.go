@@ -275,6 +275,14 @@ func TestExtractArchiveFixtures(t *testing.T) {
 			contents: map[string]string{"bar": "bar\n", "foo": "foo\n"},
 		},
 		{
+			// valid-ppmd.7z is the only fixture whose coder is PPMd, so this row
+			// exercises the fork's capped PPMd decompressor end to end.
+			name:     "7z-ppmd",
+			fixtures: []string{"valid-ppmd.7z"},
+			archive:  "valid-ppmd.7z",
+			contents: map[string]string{"bar": "bar", "foo": "foo"},
+		},
+		{
 			name:     "rar5",
 			fixtures: []string{"valid-rar5.rar"},
 			archive:  "valid-rar5.rar",
@@ -442,6 +450,101 @@ func TestExtractRejectsLzma2DictionaryBeforeAllocation(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractRejectsPpmdMemoryBeforeAllocation(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "ppmd-oversized-mem.7z"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		extractor archives.Extractor
+	}{
+		{name: "automatic"},
+		{name: "value", extractor: archives.SevenZip{}},
+		{name: "pointer", extractor: &archives.SevenZip{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			server, err := NewFileServer(root, -1, -1, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = server.Close() })
+			if err := server.WriteFile("ppmd-oversized-mem.7z", data, 0644); err != nil {
+				t.Fatal(err)
+			}
+			// TotalAlloc is monotonic, so the 1 GiB model the fixture declares
+			// cannot hide behind a concurrent GC the way a live-heap delta can.
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			err = Extract(server, "ppmd-oversized-mem.7z", server, "out", "*", false, tc.extractor)
+			if !errors.Is(err, ErrArchiveLimit) || !strings.Contains(err.Error(), "PPMd") {
+				t.Fatalf("Extract = %v, want PPMd model memory limit error", err)
+			}
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("memory limit took %v", elapsed)
+			}
+			runtime.ReadMemStats(&after)
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 64<<20 {
+				t.Fatalf("rejected extraction allocated %d bytes", allocated)
+			}
+			if _, err := server.Lstat("out/bar"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output = %v", err)
+			}
+		})
+	}
+}
+
+func TestCappedPpmdReaderProperties(t *testing.T) {
+	var closed bool
+	stream := struct {
+		io.Reader
+		io.Closer
+	}{strings.NewReader("0123456789"), closeRecorder{closed: &closed}}
+
+	if _, err := cappedPpmdReader(nil, 0, nil); err == nil || err.Error() != "ppmd: need exactly one reader" {
+		t.Fatalf("no readers = %v", err)
+	}
+	if _, err := cappedPpmdReader([]byte{6, 0, 8, 0}, 0, []io.ReadCloser{stream}); err == nil || err.Error() != "ppmd: not enough properties" {
+		t.Fatalf("short props = %v", err)
+	}
+	oversized := []byte{6, 0, 0, 0, 0x40}
+	if _, err := cappedPpmdReader(oversized, 3, []io.ReadCloser{stream}); !errors.Is(err, ErrArchiveLimit) || !strings.Contains(err.Error(), "PPMd") {
+		t.Fatalf("oversized memory = %v, want archive limit", err)
+	}
+	if closed {
+		t.Fatal("rejected reader closed the packed stream")
+	}
+	// Order validation stays with the PPMd implementation.
+	if _, err := cappedPpmdReader([]byte{99, 0, 8, 0, 0}, 3, []io.ReadCloser{stream}); err == nil || !strings.Contains(err.Error(), "order out of range") {
+		t.Fatalf("bad order = %v", err)
+	}
+	reader, err := cappedPpmdReader([]byte{6, 0, 8, 0, 0}, 3, []io.ReadCloser{stream})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !closed {
+		t.Fatal("Close did not close the packed stream")
+	}
+	if _, err := reader.Read(make([]byte, 1)); err == nil || err.Error() != "ppmd: already closed" {
+		t.Fatalf("read after close = %v", err)
+	}
+}
+
+type closeRecorder struct {
+	closed *bool
+}
+
+func (c closeRecorder) Close() error {
+	*c.closed = true
+	return nil
+}
+
 func TestNewRarExtractorOptions(t *testing.T) {
 	extractor, err := newRarExtractor(archives.Rar{Password: "secret"})
 	if err != nil {

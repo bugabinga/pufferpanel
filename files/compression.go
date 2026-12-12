@@ -28,6 +28,9 @@ const (
 	maxArchivePathLength       = 4096
 	maxArchiveDuration         = 10 * time.Minute
 	maxRarDictionarySize int64 = 256 << 20
+	// maxSevenZipPpmdMemory bounds the model memory a 7z PPMd coder may declare,
+	// because the decoder allocates it before reading any archive data.
+	maxSevenZipPpmdMemory uint32 = 256 << 20
 )
 
 var ErrArchiveLimit = errors.New("archive exceeds extraction limit")
@@ -209,6 +212,7 @@ func eachArchiveFile(sourceFS FileServer, sourceFile string, forcedType archives
 	if err != nil {
 		return err
 	}
+	registerCappedSevenZipPpmd()
 	return extractor.Extract(ctx, reader, handle)
 }
 
