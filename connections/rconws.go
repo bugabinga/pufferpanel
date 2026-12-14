@@ -2,15 +2,21 @@ package connections
 
 import (
 	"errors"
-	"fmt"
-	"github.com/gorilla/websocket"
-	"github.com/pufferpanel/pufferpanel/v3/logging"
-	"github.com/spf13/cast"
 	"io"
-	"net"
+	"net/url"
 	"sync"
 	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/pufferpanel/pufferpanel/v3/logging"
 )
+
+// rconwsURL builds the websocket URL for a console connection. The password is
+// a path segment and must be escaped: raw interpolation truncates it at '?' or
+// '#', and spaces or percent signs produce a URL the dialer cannot use.
+func rconwsURL(ip, port, password string) string {
+	return "ws://" + consoleHostPort(ip, port) + "/" + url.PathEscape(password)
+}
 
 type RCONWSConnection struct {
 	io.WriteCloser
@@ -77,12 +83,7 @@ func (tc *RCONWSConnection) reconnector() {
 			init = false
 		}
 
-		ipAddr := &net.TCPAddr{
-			IP:   net.ParseIP(tc.IP),
-			Port: cast.ToInt(tc.Port),
-		}
-
-		conn, _, err := websocket.DefaultDialer.Dial(fmt.Sprintf("ws://%s/%s", ipAddr, tc.Password), nil)
+		conn, _, err := websocket.DefaultDialer.Dial(rconwsURL(tc.IP, tc.Port, tc.Password), nil)
 		if err != nil {
 			logging.Debug.Printf("Error waiting for RCON WS socket: %s", err.Error())
 			continue

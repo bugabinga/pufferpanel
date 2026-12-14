@@ -2,11 +2,11 @@ package connections
 
 import (
 	"errors"
-	"github.com/pufferpanel/pufferpanel/v3/logging"
-	"github.com/spf13/cast"
 	"io"
 	"net"
 	"time"
+
+	"github.com/pufferpanel/pufferpanel/v3/logging"
 )
 
 type TelnetConnection struct {
@@ -59,9 +59,10 @@ func (tc *TelnetConnection) reconnector() {
 			init = false
 		}
 
-		ipAddr := &net.TCPAddr{
-			IP:   net.ParseIP(tc.IP),
-			Port: cast.ToInt(tc.Port),
+		ipAddr, err := resolveConsoleTCPAddr(tc.IP, tc.Port)
+		if err != nil {
+			logging.Debug.Printf("Error resolving TELNET address %s: %s", consoleHostPort(tc.IP, tc.Port), err.Error())
+			continue
 		}
 		conn, err := net.DialTCP("tcp", nil, ipAddr)
 		if err != nil {
