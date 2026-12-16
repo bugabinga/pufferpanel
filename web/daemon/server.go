@@ -778,8 +778,13 @@ func deleteFile(c *gin.Context) {
 func postConsole(c *gin.Context) {
 	server := getServerFromGin(c)
 
-	d, err := io.ReadAll(c.Request.Body)
+	//read one byte past the cap so an oversized command is rejected instead of silently truncated
+	d, err := io.ReadAll(io.LimitReader(c.Request.Body, utils.Data1MB+1))
 	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+	if len(d) > utils.Data1MB {
+		response.HandleError(c, pufferpanel.ErrConsoleCommandTooLarge, http.StatusRequestEntityTooLarge)
 		return
 	}
 

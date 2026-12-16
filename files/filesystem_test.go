@@ -202,6 +202,57 @@ func TestFileServerRemoveUnlinksSymlinkWithoutFollowing(t *testing.T) {
 	}
 }
 
+func TestFileServerLstatReportsSymlinksWithoutFollowing(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "folder"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "target.txt")
+	if err := os.WriteFile(target, []byte("target"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("target.txt", filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := NewFileServer(root, -1, -1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	linkInfo, err := server.Lstat("link")
+	if err != nil {
+		t.Fatalf("Lstat symlink: %v", err)
+	}
+	if linkInfo.Mode()&fs.ModeSymlink == 0 {
+		t.Fatalf("Lstat symlink mode = %v, want fs.ModeSymlink set", linkInfo.Mode())
+	}
+	if linkInfo.IsDir() {
+		t.Fatalf("Lstat symlink IsDir = true, want false")
+	}
+
+	dirInfo, err := server.Lstat("folder")
+	if err != nil {
+		t.Fatalf("Lstat folder: %v", err)
+	}
+	if !dirInfo.IsDir() || !dirInfo.Mode().IsDir() {
+		t.Fatalf("Lstat folder IsDir = false, mode = %v, want directory", dirInfo.Mode())
+	}
+
+	statInfo, err := server.Stat("folder")
+	if err != nil {
+		t.Fatalf("Stat folder: %v", err)
+	}
+	if !statInfo.IsDir() {
+		t.Fatalf("Stat folder IsDir = false, want true")
+	}
+
+	if _, err := server.Stat("missing.txt"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Stat missing error = %v, want not exist", err)
+	}
+}
+
 func TestFileServerSymlinkIsUnsupported(t *testing.T) {
 	server, err := NewFileServer(t.TempDir(), 0, 0, true)
 	if err != nil {

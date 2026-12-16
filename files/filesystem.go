@@ -172,7 +172,7 @@ func (sfp *fileServer) OpenFile(path string, flags int, mode os.FileMode) (*os.F
 		var rootFd = getFd(sfp.root)
 		var previousFd = rootFd
 		for _, v := range parts[:len(parts)-1] {
-			fd, err = unix.Openat(previousFd, v, unix.O_NOFOLLOW|unix.O_PATH, sys.SyscallMode(0))
+			fd, err = unix.Openat(previousFd, v, unix.O_NOFOLLOW|unix.O_PATH|unix.O_DIRECTORY, sys.SyscallMode(0))
 			if previousFd != rootFd {
 				_ = unix.Close(previousFd)
 			}

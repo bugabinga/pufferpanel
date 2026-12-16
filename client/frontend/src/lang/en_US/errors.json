@@ -8,6 +8,7 @@
   "ErrClientNotFound": "Client not found",
   "ErrUserNotFound": "User not found",
   "ErrLoginNotPermitted": "Login not permitted",
+  "ErrConsoleCommandTooLarge": "Console command exceeds the maximum allowed size",
   "ErrInvalidTokenState": "Invalid token state",
   "ErrSettingNotConfigured": "{setting} is not configured",
   "ErrNoTemplate": "No template with name '{name}' was found",
