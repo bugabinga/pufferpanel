@@ -2,10 +2,14 @@ package services
 
 import (
 	"encoding/base64"
+	"errors"
 	"testing"
+	"time"
 
 	webauthnProto "github.com/go-webauthn/webauthn/protocol"
 	webauthn "github.com/go-webauthn/webauthn/webauthn"
+	"github.com/pquerna/otp/totp"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/stretchr/testify/assert"
@@ -126,4 +130,145 @@ func TestUserDeletePasskeyIsScopedToOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	assert.EqualValues(t, 0, count, "owner delete did not remove the credential")
+}
+
+func TestValidOtp(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := sqlDB.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := db.AutoMigrate(&models.User{}, &models.RecoveryCode{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// a TOTP code is only valid for one 30 second step, so a test that
+	// straddles a rollover would look like a replay failure; wait for a
+	// fresh step if we are at the edge of one
+	if seconds := time.Now().UTC().Unix() % 30; seconds >= 29 {
+		time.Sleep(time.Duration(31-seconds) * time.Second)
+	}
+
+	us := &User{DB: db}
+	key, err := totp.Generate(totp.GenerateOpts{Issuer: "pufferpanel", AccountName: "otp@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	createOtpUser := func(name string) *models.User {
+		t.Helper()
+		user := &models.User{
+			Username:       name,
+			Email:          name + "@example.test",
+			HashedPassword: "notarealhash",
+			OtpSecret:      key.Secret(),
+			OtpActive:      true,
+		}
+		if err := db.Create(user).Error; err != nil {
+			t.Fatal(err)
+		}
+		return user
+	}
+
+	currentCode := func() string {
+		t.Helper()
+		code, err := totp.GenerateCode(key.Secret(), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+
+	t.Run("inactive otp is rejected even with a valid code", func(t *testing.T) {
+		user := createOtpUser("otp_inactive")
+		user.OtpActive = false
+		if err := db.Save(user).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := us.ValidOtp(user.Email, currentCode(), false)
+		if !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("ValidOtp for user without otp enabled = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+		if user.OtpLastValid != 0 {
+			t.Errorf("rejected login wrote OtpLastValid = %d, want 0", user.OtpLastValid)
+		}
+	})
+
+	t.Run("a code cannot be replayed in the same step", func(t *testing.T) {
+		user := createOtpUser("otp_replay")
+		code := currentCode()
+
+		if _, err := us.ValidOtp(user.Email, code, false); err != nil {
+			t.Fatalf("ValidOtp with fresh code = %v, want nil", err)
+		}
+		if _, err := us.ValidOtp(user.Email, code, false); !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("replayed code = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+
+		loaded := &models.User{}
+		if err := db.Where("email = ?", user.Email).First(loaded).Error; err != nil {
+			t.Fatal(err)
+		}
+		if loaded.OtpLastValid != otpTimeStepCount(time.Now()) {
+			t.Errorf("OtpLastValid = %d, want %d", loaded.OtpLastValid, otpTimeStepCount(time.Now()))
+		}
+	})
+
+	t.Run("lockout burns the current code on a wrong guess", func(t *testing.T) {
+		user := createOtpUser("otp_lockout")
+
+		if _, err := us.ValidOtp(user.Email, "000000", true); !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("wrong code under lockout = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+		// the correct code for this step must now fail too, because the
+		// failed guess marked the step as consumed
+		if _, err := us.ValidOtp(user.Email, currentCode(), true); !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("correct code after lockout burn = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+	})
+
+	t.Run("a wrong guess without lockout keeps the step usable", func(t *testing.T) {
+		user := createOtpUser("otp_no_lockout")
+
+		if _, err := us.ValidOtp(user.Email, "000000", false); !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("wrong code without lockout = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+		loaded := &models.User{}
+		if err := db.Where("email = ?", user.Email).First(loaded).Error; err != nil {
+			t.Fatal(err)
+		}
+		if loaded.OtpLastValid != 0 {
+			t.Fatalf("wrong guess without lockout burned the step: OtpLastValid = %d, want 0", loaded.OtpLastValid)
+		}
+		if _, err := us.ValidOtp(user.Email, currentCode(), false); err != nil {
+			t.Fatalf("correct code after unlocked wrong guess = %v, want nil", err)
+		}
+	})
+
+	t.Run("recovery codes are single use", func(t *testing.T) {
+		user := createOtpUser("otp_recovery")
+		recoveryCode := &models.RecoveryCode{UserId: user.ID}
+		if err := recoveryCode.SetCode("recovery-code-one"); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(recoveryCode).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := us.ValidOtp(user.Email, "recovery-code-one", false); err != nil {
+			t.Fatalf("ValidOtp with recovery code = %v, want nil", err)
+		}
+		if _, err := us.ValidOtp(user.Email, "recovery-code-one", false); !errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+			t.Fatalf("reused recovery code = %v, want %v", err, pufferpanel.ErrInvalidCredentials)
+		}
+	})
 }
