@@ -11,9 +11,9 @@ require (
 	github.com/cavaliergopher/grab/v3 v3.0.1
 	github.com/creack/pty v1.1.24
 	github.com/dreamscached/minequery/v2 v2.5.0
-	github.com/gin-contrib/cors v1.7.11
-	github.com/gin-contrib/gzip v1.2.10
-	github.com/gin-contrib/sessions v1.1.5
+	github.com/gin-contrib/cors v1.7.12
+	github.com/gin-contrib/gzip v1.2.11
+	github.com/gin-contrib/sessions v1.1.6
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/go-git/go-git/v5 v5.19.5
