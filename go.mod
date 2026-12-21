@@ -39,7 +39,7 @@ require (
 	github.com/pterm/pterm v0.12.85
 	github.com/sendgrid/sendgrid-go v3.16.1+incompatible
 	github.com/shirou/gopsutil/v4 v4.26.11
-	github.com/spf13/cast v1.10.0
+	github.com/spf13/cast v1.11.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/stangelandcl/ppmd v0.1.1

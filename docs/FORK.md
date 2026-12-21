@@ -22,6 +22,7 @@ Vendored Ace assets live in [`client/frontend/public/js/ace/`](../client/fronten
 Run Go tests, including race tests, plus frontend test, lint, and build gates after dependency or generated-asset updates.
 The frontend workspace runs Node's built-in test runner (`node --test test`, no framework), matching `client/api`; `yarn test` in [`client/`](../client/package.json) runs every workspace.
 `cel.dev/cel-go` 0.33 dropped the `(in container '')` suffix from undeclared-reference errors, so the expected string in [`conditions/executor_test.go`](../conditions/executor_test.go) tracks that format; nothing in production code parses the message.
+`github.com/spf13/cast` is at v1.11.0, whose `ToSliceE` and `ToStringSliceE` convert typed slices such as `[]string` and `[]int` through reflection instead of erroring, so `utils.GetObjectArrayOrNull` and `utils.GetStringArrayOrNull` accept typed arrays; JSON-decoded template data is `[]interface{}` and unaffected, string-to-integer parsing keeps v1.10.0's base-0 prefix detection, and the typed-array rows in [`utils/mappings_test.go`](../utils/mappings_test.go) pin the conversion next to the scalar rejection.
 
 ## Runtime and compatibility
 

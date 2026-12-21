@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"github.com/spf13/cast"
 	"reflect"
 	"testing"
 )
@@ -199,9 +198,25 @@ func TestGetObjectArrayOrNull(t *testing.T) {
 			name: "Test for invalid type",
 			args: args{
 				data: mappingTest,
-				key:  mappingStringArrayKey,
+				key:  mappingStringKey,
 			},
 			want: nil,
+		},
+		{
+			name: "Test for typed string array",
+			args: args{
+				data: mappingTest,
+				key:  mappingStringArrayKey,
+			},
+			want: []interface{}{"val1", "2something"},
+		},
+		{
+			name: "Test for typed int array",
+			args: args{
+				data: mappingTest,
+				key:  mappingIntArrayKey,
+			},
+			want: []interface{}{64, 128},
 		},
 	}
 	for _, tt := range tests {
@@ -240,12 +255,12 @@ func TestGetStringArrayOrNull(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "Test for invalid type",
+			name: "Test for typed int array",
 			args: args{
 				data: mappingTest,
 				key:  mappingIntArrayKey,
 			},
-			want: cast.ToStringSlice(mappingIntArrayVal),
+			want: []string{"64", "128"},
 		},
 		{
 			name: "Test for invalid type mix",
